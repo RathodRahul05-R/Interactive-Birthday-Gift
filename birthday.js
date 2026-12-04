@@ -989,11 +989,12 @@ function shotGeom(){
   };
 }
 
-let filmTL = null;
+let filmTL = null, filmDone = false;
 function buildFilm(m){
   const t = gsap.timeline({
     paused: true,
     onComplete: () => {
+      filmDone = true;
       gsap.set(field, { autoAlpha: 0 });
       treeStart();
       gsap.to(bloom, { autoAlpha: 0, duration: 1.15, ease: 'power2.out' });
@@ -1159,9 +1160,11 @@ function resetAll(){
   resetScroll();
   treeStop();
   showWish(false);
+  filmDone = false;
   window.bdayDone = false; replayArmed = false;
   replay.classList.remove('is-shown'); replay.hidden = true;
   if (filmTL){ filmTL.pause(0); }
+  gsap.killTweensOf(bloom);
   gsap.set([flood, bloom], { autoAlpha: 0 });
   gsap.set(field, { autoAlpha: 0 });
   gsap.set(arrow, { opacity: 1, scaleY: 1 });
@@ -1173,13 +1176,20 @@ function resetAll(){
    SIZING + BOOT
    ============================================================ */
 function resize(){
+  const nextW = canvas.clientWidth, nextH = canvas.clientHeight;
+  if (filmDone && W && nextW === W && Math.abs(nextH - H) < 150) return;
+
   dpr = Math.min(window.devicePixelRatio || 1, 2);
-  W = canvas.clientWidth; H = canvas.clientHeight;
+  W = nextW; H = nextH;
   canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   buildSprites();
   buildScene();
   if (reduceMotion){ drawFinal(); return; }
+  if (filmDone){
+    gsap.set([hero, flood, field, bloom], { autoAlpha: 0 });
+    return;
+  }
   if (played && filmTL){
     const at = filmTL.time(); const active = filmTL.isActive();
     filmTL = buildFilm(shotGeom());
