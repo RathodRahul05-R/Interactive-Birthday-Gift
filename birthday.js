@@ -1,19 +1,19 @@
 /* ============================================================
-   HAPPY RAKSHA BANDHAN — a cinematic celebration in four acts
-   Vanilla canvas 2D for the tree of blessings + GSAP orchestration.
+   HAPPY BIRTHDAY — a cinematic celebration in four acts
+   Vanilla canvas 2D for the tree of love + GSAP orchestration.
 
    ACT 1  a golden recurve bow with an arrow nocked — you
           DRAW the string down and RELEASE to fire (pointer drag,
-          or keyboard). A sacred heart & Rakhi emblem waits above as the
-          target.
+          or keyboard). A heart & gift ribbon emblem waits above as
+          the target.
    ACT 2  the arrow flies up and strikes the emblem; it jolts,
-          falls, and bursts into an auspicious flood of color that
+          falls, and bursts into a warm crimson flood of color that
           swallows the frame.
-   ACT 3  a kinetic wish hinges up out of that festive light, glyph by
+   ACT 3  a kinetic wish hinges up out of that warm light, glyph by
           glyph, under cinema bars and a slow camera push.
-   ACT 4  a gold light blooms, and the tree grows into a sacred heart
-          of blossoms, revealing the sister & brother sitting under
-          the stem, the hand-lettered wish & Rakhi badge.
+   ACT 4  a gold light blooms, and the tree grows into a heart of
+          blossoms, revealing the hand-lettered birthday wish and
+          love letter.
 
    A GSAP master timeline runs the shot + Acts 2–3; at its end it
    starts the canvas tree (Act 4), which owns its own rAF and
@@ -40,7 +40,16 @@ const $ = (id) => document.getElementById(id);
 const canvas = $('tree');
 const ctx    = canvas.getContext('2d');
 const wishEl = $('wish');
-const treeSiblings = $('treeSiblings');
+const photoCard          = $('photoCard');
+const photoModal         = $('photoModal');
+const photoModalBackdrop = $('photoModalBackdrop');
+const photoModalClose    = $('photoModalClose');
+const scrollStage        = $('scrollStage');
+const scrollTie          = $('scrollTie');
+const scrollBow          = scrollTie ? scrollTie.querySelector('.scroll-tie__bow') : null;
+const wishLetter         = $('wishLetter');
+const letterPen          = $('letterPen');
+const wishParas          = [...document.querySelectorAll('.wish__para')];
 
 const hero       = $('hero');
 const eyebrow    = $('eyebrow');
@@ -243,26 +252,16 @@ function barkGrad(x1, y1, x2, y2, depth){
   return g;
 }
 
-function updateSiblingsPos(){
-  if (!treeSiblings) return;
-  treeSiblings.style.left = `${cx}px`;
-  const wide = W / H > 1.2;
-  const bottomOffset = Math.max(6, H * (wide ? 0.015 : 0.025));
-  treeSiblings.style.bottom = `${bottomOffset}px`;
-}
-
 function buildScene(){
   branches = []; hearts = []; petals = []; rested = []; twinkles = []; orbs = []; floaters = [];
   buildHeartPoly();
 
   const wide = W / H > 1.2;
-  cx = W * (wide ? 0.62 : 0.52);
-  cy = H * (wide ? 0.37 : 0.38);
-  ry = Math.min(H * (wide ? 0.33 : 0.33), W * 0.34);
+  cx = W * (wide ? 0.60 : 0.50);
+  cy = H * (wide ? 0.37 : 0.26);
+  ry = Math.min(H * (wide ? 0.33 : 0.24), W * (wide ? 0.34 : 0.38));
   rx = ry * 1.16;
   groundY = H * 0.93;
-
-  updateSiblingsPos();
 
   bgGrad = ctx.createLinearGradient(0, 0, 0, H);
   bgGrad.addColorStop(0, '#fffbf4');
@@ -490,7 +489,293 @@ function drawRested(){
 
 function showWish(on){
   wishEl.classList.toggle('is-in', on);
-  if (treeSiblings) treeSiblings.classList.toggle('is-in', on);
+  wishEl.setAttribute('aria-hidden', on ? 'false' : 'true');
+}
+
+function setPhotoModalOpen(open){
+  if (!photoModal) return;
+  photoModal.hidden = !open;
+  photoModal.setAttribute('aria-hidden', open ? 'false' : 'true');
+}
+
+if (photoCard){
+  photoCard.addEventListener('click', () => setPhotoModalOpen(true));
+  photoCard.addEventListener('pointermove', (e) => {
+    if (e.pointerType !== 'mouse' || reduceMotion) return;
+    const r = photoCard.getBoundingClientRect();
+    const px = clamp01((e.clientX - r.left) / r.width);
+    const py = clamp01((e.clientY - r.top) / r.height);
+    const ry = ((px - 0.5) * 8).toFixed(2);
+    const rx = ((0.5 - py) * 8).toFixed(2);
+    photoCard.style.setProperty('--rx', `${rx}deg`);
+    photoCard.style.setProperty('--ry', `${ry}deg`);
+    photoCard.style.setProperty('--mx', `${(px * 100).toFixed(1)}%`);
+    photoCard.style.setProperty('--my', `${(py * 100).toFixed(1)}%`);
+  });
+  photoCard.addEventListener('pointerleave', () => {
+    photoCard.style.setProperty('--rx', '0deg');
+    photoCard.style.setProperty('--ry', '0deg');
+    photoCard.style.setProperty('--mx', '50%');
+    photoCard.style.setProperty('--my', '50%');
+  });
+}
+if (photoModalClose) photoModalClose.addEventListener('click', () => setPhotoModalOpen(false));
+if (photoModalBackdrop) photoModalBackdrop.addEventListener('click', () => setPhotoModalOpen(false));
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && photoModal && !photoModal.hidden) setPhotoModalOpen(false);
+});
+
+/* ---- Interactive Tied Scroll, Pull-Down Thread & Live Human Handwriting ---- */
+let scrollOpened = false, pullingTie = false, tieStartY = 0, tiePull = 0;
+let writingRAF = 0, writingDelayTimer = 0, writingActive = false, userScrolledLetter = false;
+const inkWords = [];
+const EMOJI_ONLY_RE = /^[\p{Extended_Pictographic}\uFE0F\u200D]+$/u;
+
+function prepareHandwriting(){
+  if (inkWords.length || !wishParas.length) return;
+  const wrapTextNode = (node, paraWords) => {
+    const parts = node.nodeValue.split(/(\s+)/);
+    const frag = document.createDocumentFragment();
+    for (const part of parts){
+      if (!part) continue;
+      if (/^\s+$/.test(part)){
+        frag.appendChild(document.createTextNode(part));
+      } else {
+        const span = document.createElement('span');
+        span.className = EMOJI_ONLY_RE.test(part) ? 'ink-word ink-word--emoji' : 'ink-word';
+        span.textContent = part;
+        frag.appendChild(span);
+        paraWords.push({ el: span, len: part.length, isEmoji: EMOJI_ONLY_RE.test(part), isParaEnd: false });
+      }
+    }
+    node.parentNode.replaceChild(frag, node);
+  };
+  const walk = (el, paraWords) => {
+    for (const child of [...el.childNodes]){
+      if (child.nodeType === 3) wrapTextNode(child, paraWords);
+      else if (child.nodeType === 1) walk(child, paraWords);
+    }
+  };
+  for (const p of wishParas){
+    const paraWords = [];
+    walk(p, paraWords);
+    if (paraWords.length) paraWords[paraWords.length - 1].isParaEnd = true;
+    inkWords.push(...paraWords);
+  }
+}
+prepareHandwriting();
+
+if (wishLetter){
+  wishLetter.addEventListener('wheel', () => { if (writingActive) userScrolledLetter = true; }, { passive: true });
+  wishLetter.addEventListener('touchstart', () => { if (writingActive) userScrolledLetter = true; }, { passive: true });
+  wishLetter.addEventListener('dblclick', () => { if (writingActive) finishHandwriting(); });
+}
+if (wishEl){
+  wishEl.addEventListener('wheel', () => { if (writingActive) userScrolledLetter = true; }, { passive: true });
+  wishEl.addEventListener('touchstart', () => { if (writingActive) userScrolledLetter = true; }, { passive: true });
+}
+
+function finishHandwriting(){
+  if (writingRAF){ cancelAnimationFrame(writingRAF); writingRAF = 0; }
+  if (writingDelayTimer){ clearTimeout(writingDelayTimer); writingDelayTimer = 0; }
+  writingActive = false;
+  for (const w of inkWords){
+    w.el.classList.add('is-written');
+    w.el.style.clipPath = '';
+    w.el.style.opacity = '';
+  }
+  if (letterPen && wishLetter && inkWords.length){
+    const last = inkWords[inkWords.length - 1].el;
+    const lr = wishLetter.getBoundingClientRect();
+    const wr = last.getBoundingClientRect();
+    const rx = Math.min(wishLetter.clientWidth - 28, (wr.left - lr.left) + wishLetter.scrollLeft + wr.width + 22);
+    const ry = (wr.top - lr.top) + wishLetter.scrollTop + wr.height * 0.85;
+    letterPen.classList.remove('is-writing');
+    letterPen.classList.add('is-resting');
+    letterPen.style.transform = `translate3d(${rx.toFixed(1)}px, ${ry.toFixed(1)}px, 0) rotate(18deg)`;
+  }
+}
+
+function startHandwriting(){
+  if (!inkWords.length || !letterPen || !wishLetter) return;
+  if (writingRAF){ cancelAnimationFrame(writingRAF); writingRAF = 0; }
+  writingActive = true;
+  userScrolledLetter = false;
+  let idx = 0, wordElapsed = 0, pauseMs = 0, lastNow = 0;
+  letterPen.classList.remove('is-resting');
+  letterPen.classList.add('is-writing');
+
+  const step = (now) => {
+    if (!writingActive) return;
+    if (!lastNow) lastNow = now;
+    const dt = Math.min(48, now - lastNow);
+    lastNow = now;
+
+    if (pauseMs > 0){
+      pauseMs -= dt;
+      writingRAF = requestAnimationFrame(step);
+      return;
+    }
+
+    const w = inkWords[idx];
+    if (!w){
+      finishHandwriting();
+      return;
+    }
+
+    const dur = w.isEmoji ? 210 : clamp(w.len * 38, 125, 300);
+    wordElapsed += dt;
+    const u = clamp01(wordElapsed / dur);
+
+    w.el.style.clipPath = `inset(-18% ${((1 - u) * 105).toFixed(1)}% -28% -6%)`;
+    w.el.style.opacity = Math.min(1, u * 3.4).toFixed(3);
+
+    const lr = wishLetter.getBoundingClientRect();
+    const wr = w.el.getBoundingClientRect();
+    const px = (wr.left - lr.left) + wishLetter.scrollLeft + wr.width * u;
+    const py = (wr.top - lr.top) + wishLetter.scrollTop + wr.height * 0.78 + Math.sin(u * Math.PI * 3) * 1.4;
+    const tilt = 25 + Math.cos(u * Math.PI * 2) * 2.2;
+    letterPen.style.transform = `translate3d(${px.toFixed(1)}px, ${py.toFixed(1)}px, 0) rotate(${tilt.toFixed(1)}deg)`;
+
+    if (!userScrolledLetter){
+      if (wishLetter.scrollHeight > wishLetter.clientHeight + 8){
+        const targetBottom = wishLetter.scrollTop + wishLetter.clientHeight * 0.68;
+        if (py > targetBottom){
+          wishLetter.scrollTop += Math.min(10, (py - targetBottom) * 0.18);
+        }
+      } else if (wishEl && wishEl.scrollHeight > wishEl.clientHeight + 8){
+        const limit = window.innerHeight - 104;
+        if (wr.bottom > limit){
+          wishEl.scrollTop += Math.min(10, (wr.bottom - limit) * 0.18);
+        }
+      }
+    }
+
+    if (u >= 1){
+      w.el.classList.add('is-written');
+      w.el.style.clipPath = '';
+      w.el.style.opacity = '';
+      idx++;
+      wordElapsed = 0;
+      const txt = w.el.textContent;
+      if (w.isParaEnd) pauseMs = 420;
+      else if (/[.!?"]$/.test(txt)) pauseMs = 200;
+      else if (/,$/.test(txt)) pauseMs = 100;
+    }
+
+    if (idx >= inkWords.length){
+      finishHandwriting();
+    } else {
+      writingRAF = requestAnimationFrame(step);
+    }
+  };
+  writingRAF = requestAnimationFrame(step);
+}
+
+function setTiePull(px){
+  tiePull = clamp(px, 0, 74);
+  if (scrollStage) scrollStage.style.setProperty('--pull', `${tiePull.toFixed(1)}px`);
+  if (scrollBow){
+    const s = 1 + (tiePull / 74) * 0.12;
+    const r = (tiePull / 74) * 4;
+    gsap.set(scrollBow, { scaleX: s, scaleY: 1 - (tiePull / 74) * 0.08, rotation: r });
+  }
+}
+
+function burstTieSparks(){
+  if (!scrollTie) return;
+  const r = scrollTie.getBoundingClientRect();
+  const ox = r.left + r.width / 2;
+  const oy = r.top + 32;
+  const cols = ['#ff4d79', '#ff9f1c', '#ffd166', '#d81e57', '#ff758f'];
+  const frag = document.createDocumentFragment();
+  const nodes = [];
+  for (let i = 0; i < 16; i++){
+    const isHeart = i < 10;
+    const el = document.createElement('span');
+    const s = isHeart ? rand(11, 19) : rand(5, 9);
+    el.style.cssText = `position:fixed;left:${ox}px;top:${oy}px;width:${s}px;height:${s}px;margin:${-s / 2}px 0 0 ${-s / 2}px;pointer-events:none;z-index:12;`;
+    if (isHeart) el.innerHTML = miniHeartSVG(pick(cols));
+    else { el.style.borderRadius = '50%'; el.style.background = 'radial-gradient(circle,#fff6d6,#f6a826 55%,transparent 75%)'; }
+    frag.appendChild(el);
+    nodes.push({ el, isHeart });
+  }
+  document.body.appendChild(frag);
+  nodes.forEach(({ el, isHeart }) => {
+    const ang = rand(-Math.PI, Math.PI);
+    const dist = rand(isHeart ? 45 : 30, isHeart ? 140 : 95);
+    gsap.to(el, {
+      x: Math.cos(ang) * dist, y: Math.sin(ang) * dist - rand(10, 35),
+      rotation: rand(-90, 90), scale: rand(0.6, 1.25),
+      duration: rand(0.65, 1.05), ease: 'power2.out',
+    });
+    gsap.to(el, { opacity: 0, duration: 0.45, delay: rand(0.35, 0.55), ease: 'power1.in', onComplete: () => el.remove() });
+  });
+}
+
+function openScroll(){
+  if (scrollOpened || !scrollStage) return;
+  scrollOpened = true;
+  pullingTie = false;
+  burstTieSparks();
+  scrollStage.classList.add('is-open');
+  if (writingDelayTimer) clearTimeout(writingDelayTimer);
+  writingDelayTimer = setTimeout(startHandwriting, 680);
+}
+
+function resetScroll(){
+  if (writingRAF){ cancelAnimationFrame(writingRAF); writingRAF = 0; }
+  if (writingDelayTimer){ clearTimeout(writingDelayTimer); writingDelayTimer = 0; }
+  writingActive = false;
+  userScrolledLetter = false;
+  scrollOpened = false;
+  pullingTie = false;
+  setTiePull(0);
+  if (scrollStage) scrollStage.classList.remove('is-open');
+  if (wishLetter) wishLetter.scrollTop = 0;
+  if (letterPen){
+    letterPen.classList.remove('is-writing', 'is-resting');
+    letterPen.style.transform = '';
+  }
+  for (const w of inkWords){
+    w.el.classList.remove('is-written');
+    w.el.style.clipPath = '';
+    w.el.style.opacity = '';
+  }
+}
+
+if (scrollTie){
+  scrollTie.addEventListener('pointerdown', (e) => {
+    if (scrollOpened) return;
+    pullingTie = true;
+    tieStartY = e.clientY;
+    setTiePull(0);
+    try { scrollTie.setPointerCapture(e.pointerId); } catch (_) {}
+    e.preventDefault();
+  });
+  scrollTie.addEventListener('pointermove', (e) => {
+    if (!pullingTie) return;
+    setTiePull(e.clientY - tieStartY);
+  });
+  const endTiePull = (e) => {
+    if (!pullingTie) return;
+    pullingTie = false;
+    const moved = Math.abs(e.clientY - tieStartY);
+    if (tiePull >= 30 || moved < 6){
+      openScroll();
+    } else {
+      gsap.to({ p: tiePull }, {
+        p: 0, duration: 0.5, ease: 'elastic.out(1, 0.42)',
+        onUpdate(){ setTiePull(this.targets()[0].p); },
+      });
+    }
+  };
+  scrollTie.addEventListener('pointerup', endTiePull);
+  scrollTie.addEventListener('pointercancel', endTiePull);
+  scrollTie.addEventListener('keydown', (e) => {
+    if (scrollOpened) return;
+    if (e.key === 'Enter' || e.key === ' '){ e.preventDefault(); openScroll(); }
+  });
 }
 
 /* the tree's own rAF: plays once from treeStart(), then holds, living */
@@ -543,6 +828,8 @@ function drawFinal(){
   for (let i = 0; i < 40; i++){ const h = hearts[(Math.random() * hearts.length) | 0]; if (h) rested.push({ x: clamp(h.x + rand(-W * 0.3, W * 0.3), 6, W - 6), y: groundY + rand(-6, H * 0.05), box: h.box * 0.5, idx: h.idx, rot: rand(0, 6.28), a: 0.85 }); }
   drawRested(); drawFloaters(99, 0, true);
   showWish(true);
+  if (scrollStage) scrollStage.classList.add('is-open');
+  finishHandwriting();
   window.bdayDone = true;
 }
 
@@ -868,6 +1155,8 @@ function armReplay(){
 
 /* reset to Act 1 */
 function resetAll(){
+  setPhotoModalOpen(false);
+  resetScroll();
   treeStop();
   showWish(false);
   window.bdayDone = false; replayArmed = false;
