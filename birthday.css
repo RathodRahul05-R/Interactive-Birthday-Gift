@@ -834,7 +834,7 @@ body{
   position:fixed;
   right:clamp(20px, 2.8vw, 44px);
   bottom:clamp(64px, 8vh, 88px);
-  width:clamp(235px, min(26vw, 44vh), 390px);
+  width:clamp(190px, min(20vw, 29vh), 280px);
   padding:9px 9px 12px;
   border-radius:18px;
   background:linear-gradient(155deg, rgba(255, 253, 249, 0.96), rgba(255, 244, 232, 0.92));
@@ -1172,7 +1172,7 @@ body{
     position:relative;
     right:auto;
     bottom:auto;
-    width:clamp(210px, 60vw, 275px);
+    width:clamp(170px, 46vw, 215px);
     align-self:center;
     margin:0 auto 18px;
     padding:8px 8px 10px;

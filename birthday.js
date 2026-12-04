@@ -529,7 +529,7 @@ window.addEventListener('keydown', (e) => {
 let scrollOpened = false, pullingTie = false, tieStartY = 0, tiePull = 0;
 let writingRAF = 0, writingDelayTimer = 0, writingActive = false, userScrolledLetter = false;
 const inkWords = [];
-const EMOJI_ONLY_RE = /^[\p{Extended_Pictographic}\uFE0F\u200D]+$/u;
+const EMOJI_ONLY_RE = /^[\p{Extended_Pictographic}\p{Emoji_Modifier}\uFE0F\u200D]+$/u;
 
 function prepareHandwriting(){
   if (inkWords.length || !wishParas.length) return;
